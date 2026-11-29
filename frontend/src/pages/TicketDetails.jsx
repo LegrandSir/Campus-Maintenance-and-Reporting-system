@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import { 
   ArrowLeft, Search, Bell, Clock, AlertTriangle, Image as ImageIcon, 
-  Paperclip, Send, Star, ShieldAlert, CheckCircle, MoreVertical, 
+  Send, Star, ShieldAlert, CheckCircle, MoreVertical, 
   UserCheck, Maximize2, X
 } from 'lucide-react';
 import api from '../services/api';
@@ -13,7 +13,7 @@ export default function TicketDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
-  const [user, setUser] = useState({ name: 'Paul Wafula', role: 'Student' });
+  const [user, setUser] = useState({ name: 'Paul Wafula', role: 'Student', email: '' });
   
   // Interactive Feedback & Rating state
   const [rating, setRating] = useState(0);
@@ -23,27 +23,47 @@ export default function TicketDetails() {
 
   // Interactive Chat & Image Modal state
   const [messageInput, setMessageInput] = useState('');
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      sender: 'Facility Desk',
-      role: 'Support Team',
-      text: 'Ticket logged in the CampusFix queue. A technician will be dispatched based on SLA priority.',
-      time: 'Just now',
-      isSelf: false
-    }
-  ]);
+  const [messages, setMessages] = useState([]);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [showActionMenu, setShowActionMenu] = useState(false);
+
+  const syncTicketData = (data) => {
+    setTicket(data);
+
+    // Hydrate persistent comments from PostgreSQL
+    const defaultSystemMsg = {
+      id: 0,
+      sender: 'Facility Desk',
+      role: 'System',
+      email: 'system',
+      text: 'Ticket logged in the CampusFix queue. Messages sent here sync between Student, Maintenance, and Admin.',
+      time: new Date(data.reported_date || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    setMessages([defaultSystemMsg, ...(data.comments || [])]);
+
+    // Keep feedback locked across refreshes if already saved in DB
+    if (data.feedback_text || data.feedback_rating) {
+      setFeedbackSubmitted(true);
+      setFeedback(data.feedback_text || '');
+      setRating(data.feedback_rating || 0);
+    }
+  };
 
   useEffect(() => {
-    // FIXED: Use sessionStorage so multi-tab roles stay isolated
     const storedUser = sessionStorage.getItem('user');
     if (!storedUser) return navigate('/login');
     setUser(JSON.parse(storedUser));
 
-    api.get(`/tickets/${id}`)
-       .then(res => setTicket(res.data))
-       .catch(err => console.error("Failed to load ticket", err));
+    const fetchTicket = () => {
+      api.get(`/tickets/${id}`)
+         .then(res => syncTicketData(res.data))
+         .catch(err => console.error("Failed to load ticket", err));
+    };
+
+    fetchTicket();
+    // Poll every 4 seconds so chat messages & status updates appear live on both sides
+    const poll = setInterval(fetchTicket, 4000);
+    return () => clearInterval(poll);
   }, [id, navigate]);
 
   const handleResolve = async () => {
@@ -74,6 +94,45 @@ export default function TicketDetails() {
     }
   };
 
+  const handleReopen = async () => {
+    try {
+      await api.patch(`/tickets/${id}/status`, { status: 'In Progress' });
+      setTicket(prev => ({ ...prev, status: 'In Progress' }));
+      setShowActionMenu(false);
+    } catch (err) {
+      console.error("Failed to reopen ticket", err);
+    }
+  };
+
+  const handleReassign = async () => {
+    const techName = window.prompt("Assign or reassign technician:", ticket.assigned_to || "");
+    if (!techName) return;
+    try {
+      await api.patch(`/tickets/${id}/status`, {
+        status: ticket.status === 'Open' ? 'Assigned' : ticket.status,
+        assigned_to: techName
+      });
+      setTicket(prev => ({
+        ...prev,
+        status: prev.status === 'Open' ? 'Assigned' : prev.status,
+        assigned_to: techName
+      }));
+      setShowActionMenu(false);
+    } catch (err) {
+      console.error("Failed to assign technician", err);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Are you sure you want to permanently delete this ticket?')) return;
+    try {
+      await api.delete(`/tickets/${id}`);
+      navigate('/dashboard');
+    } catch (err) {
+      console.error("Failed to delete ticket", err);
+    }
+  };
+
   const handleCancel = async () => {
     try {
       await api.patch(`/tickets/${id}/status`, { status: 'Cancelled' });
@@ -83,19 +142,21 @@ export default function TicketDetails() {
     }
   };
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!messageInput.trim()) return;
-    const newMsg = {
-      id: Date.now(),
-      sender: user.name,
-      role: user.role,
-      text: messageInput,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      isSelf: true
-    };
-    setMessages(prev => [...prev, newMsg]);
+    const textToSend = messageInput;
     setMessageInput('');
+
+    try {
+      const res = await api.post(`/tickets/${id}/comments`, { text: textToSend });
+      if (res.data?.comment) {
+        setMessages(prev => [...prev, res.data.comment]);
+      }
+    } catch (err) {
+      console.error("Failed to send message", err);
+      setMessageInput(textToSend);
+    }
   };
 
   if (!ticket) {
@@ -217,7 +278,57 @@ export default function TicketDetails() {
                   </button>
                 )}
                 
-                <button className="p-2 text-slate-400 hover:text-slate-600"><MoreVertical size={20} /></button>
+                <div className="relative">
+                  <button 
+                    onClick={() => setShowActionMenu(prev => !prev)}
+                    className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                    title="More actions"
+                  >
+                    <MoreVertical size={20} />
+                  </button>
+
+                  {showActionMenu && (
+                    <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-20 text-sm">
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(window.location.href);
+                          setShowActionMenu(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50"
+                      >
+                        Copy Ticket Link
+                      </button>
+
+                      {(user.role === 'Admin' || user.role === 'Maintenance') && (
+                        <button
+                          onClick={handleReassign}
+                          className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50"
+                        >
+                          {ticket.assigned_to ? 'Reassign Technician' : 'Assign Technician'}
+                        </button>
+                      )}
+
+                      {(user.role === 'Admin' || user.role === 'Maintenance') &&
+                        (ticket.status === 'Resolved' || ticket.status === 'Cancelled') && (
+                        <button
+                          onClick={handleReopen}
+                          className="w-full text-left px-4 py-2 text-blue-600 hover:bg-blue-50"
+                        >
+                          Reopen Ticket
+                        </button>
+                      )}
+
+                      {user.role === 'Admin' && (
+                        <button
+                          onClick={handleDelete}
+                          className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 border-t border-slate-100 mt-1 pt-2"
+                        >
+                          Delete Ticket
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -336,7 +447,7 @@ export default function TicketDetails() {
 
               {/* Right Column */}
               <div className="space-y-6">
-                {/* Interactive Chat Panel */}
+                {/* Interactive Live Chat Panel */}
                 <div className="bg-white rounded-xl border border-slate-200 flex flex-col h-[380px]">
                   <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -346,23 +457,29 @@ export default function TicketDetails() {
                         <p className="text-xs text-slate-500 mt-1">{ticket.assigned_to ? `Tech: ${ticket.assigned_to}` : 'Support Team'}</p>
                       </div>
                     </div>
+                    <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live
+                    </span>
                   </div>
 
                   <div className="flex-1 p-4 bg-slate-50 overflow-y-auto space-y-3">
                     <p className="text-[11px] text-center text-slate-400 uppercase tracking-wider">Ticket Activity Stream</p>
-                    {messages.map(msg => (
-                      <div key={msg.id} className={`flex flex-col ${msg.isSelf ? 'items-end' : 'items-start'}`}>
-                        <div className={`max-w-[85%] rounded-xl px-3.5 py-2 text-xs leading-relaxed ${
-                          msg.isSelf ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-700 rounded-bl-none'
-                        }`}>
-                          <p className={`font-semibold text-[10px] mb-0.5 ${msg.isSelf ? 'text-blue-100' : 'text-blue-600'}`}>
-                            {msg.sender} ({msg.role})
-                          </p>
-                          {msg.text}
+                    {messages.map(msg => {
+                      const isSelf = msg.email && user.email && msg.email === user.email;
+                      return (
+                        <div key={msg.id} className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
+                          <div className={`max-w-[85%] rounded-xl px-3.5 py-2 text-xs leading-relaxed ${
+                            isSelf ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-700 rounded-bl-none'
+                          }`}>
+                            <p className={`font-semibold text-[10px] mb-0.5 ${isSelf ? 'text-blue-100' : 'text-blue-600'}`}>
+                              {msg.sender} ({msg.role})
+                            </p>
+                            {msg.text}
+                          </div>
+                          <span className="text-[10px] text-slate-400 mt-1 px-1">{msg.time}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 mt-1 px-1">{msg.time}</span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <form onSubmit={handleSendMessage} className="p-3 bg-white border-t border-slate-100">
@@ -381,7 +498,7 @@ export default function TicketDetails() {
                   </form>
                 </div>
 
-                {/* Feedback Panel with Interactive 5-Star Rating */}
+                {/* Persistent Feedback Panel with Interactive 5-Star Rating */}
                 <div className="bg-white p-6 rounded-xl border border-slate-200">
                   <h3 className="font-semibold text-slate-900 mb-1 flex items-center gap-2">
                     <Star size={16} className="text-amber-400 fill-amber-400" /> Rate Repair Quality
@@ -432,7 +549,7 @@ export default function TicketDetails() {
                         : 'bg-[#3B5998] hover:bg-blue-700 text-white active:scale-[0.98]'
                     }`}
                   >
-                    {feedbackSubmitted ? '★ Thank You for Your Feedback!' : 'Submit Review'}
+                    {feedbackSubmitted ? '★ Feedback Recorded' : 'Submit Review'}
                   </button>
                 </div>
 

@@ -6,10 +6,9 @@ import { useState, useEffect } from 'react';
 export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [userRole, setUserRole] = useState('Student'); // Default to Student
+  const [userRole, setUserRole] = useState('Student');
 
   useEffect(() => {
-    // Read the actual user role from SESSION storage, not local
     const storedUser = sessionStorage.getItem('user');
     if (storedUser) {
       setUserRole(JSON.parse(storedUser).role);
@@ -36,8 +35,8 @@ export default function Sidebar() {
           <FileText size={20} /> My Tickets
         </button>
         
-        {/* STAFF, MAINTENANCE & ADMIN Shared Tools */}
-        {(userRole === 'Staff' || userRole === 'Admin' || userRole === 'Maintenance') && (
+        {/* MAINTENANCE, STAFF & ADMIN: Day-to-day repair tools */}
+        {(userRole === 'Staff' || userRole === 'Maintenance' || userRole === 'Admin') && (
           <>
             <button onClick={() => navigate('/kanban')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${isActive('/kanban')}`}>
               <Kanban size={20} /> Kanban Board
@@ -48,8 +47,8 @@ export default function Sidebar() {
           </>
         )}
 
-        {/* ADMIN & MAINTENANCE ONLY Tools */}
-        {(userRole === 'Admin' || userRole === 'Maintenance') && (
+        {/* ADMIN ONLY: Campus infrastructure & scheduling */}
+        {userRole === 'Admin' && (
           <>
             <button onClick={() => navigate('/assets')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${isActive('/assets')}`}>
               <Monitor size={20} /> Assets
@@ -62,8 +61,8 @@ export default function Sidebar() {
       </nav>
 
       <div className="p-4 border-t border-blue-900/50 space-y-2">
-        {/* ONLY show Settings for Admins or Maintenance */}
-        {(userRole === 'Admin' || userRole === 'Maintenance') && (
+        {/* ADMIN ONLY: System Settings & Staff Provisioning */}
+        {userRole === 'Admin' && (
           <button 
             onClick={() => navigate('/settings')} 
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${isActive('/settings')}`}

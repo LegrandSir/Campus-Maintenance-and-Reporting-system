@@ -20,11 +20,12 @@ export default function Settings() {
   ]);
 
   const [newStaff, setNewStaff] = useState({ name: '', email: '', specialty: 'Electrical & HVAC', role: 'Staff' });
-
-  useEffect(() => {
+useEffect(() => {
     const storedUser = sessionStorage.getItem('user');
     if (!storedUser) return navigate('/login');
-    setUser(JSON.parse(storedUser));
+    const parsed = JSON.parse(storedUser);
+    if (parsed.role !== 'Admin') return navigate('/dashboard');
+    setUser(parsed);
   }, [navigate]);
 
   const handleAddStaff = (e) => {
@@ -35,6 +36,8 @@ export default function Settings() {
     showToast();
   };
 
+  
+  
   const handleRemoveStaff = (id) => {
     setStaffList(staffList.filter(s => s.id !== id));
   };
