@@ -23,7 +23,9 @@ export default function Maintenance() {
   useEffect(() => {
     const storedUser = sessionStorage.getItem('user');
     if (!storedUser) return navigate('/login');
-    setUser(JSON.parse(storedUser));
+    const parsed = JSON.parse(storedUser);
+    if (parsed.role !== 'Admin') return navigate('/dashboard');
+    setUser(parsed);
   }, [navigate]);
 
   const toggleTaskStatus = (id) => {
@@ -49,6 +51,7 @@ export default function Maintenance() {
   );
 
   const pendingCount = tasks.filter(t => t.status !== 'Completed').length;
+  
 
   const userInitials = user.name
     ? user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()

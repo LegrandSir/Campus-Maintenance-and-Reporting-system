@@ -12,7 +12,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [user, setUser] = useState({ name: 'Paul Wafula', role: 'Student' });
   const [tickets, setTickets] = useState([]);
-  const [stats, setStats] = useState({ active: 0, resolved: 0, total: 0, avg_response: '2.4h' });
+  const [stats, setStats] = useState({ active: 0, resolved: 0, total: 0, avg_response: 'N/A' });
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -39,16 +39,13 @@ export default function Dashboard() {
     if (!storedUser) return navigate('/login');
     setUser(JSON.parse(storedUser));
 
-    api.get('/tickets/stats').then(res => setStats(res.data)).catch(console.error);
+    api.get('/tickets/stats')
+      .then(res => setStats(res.data))
+      .catch(err => console.error("Failed to fetch stats:", err));
     
-    api.get('/tickets').then(res => setTickets(res.data)).catch(() => {
-      setTickets([
-        { id: 1024, title: 'Water Leakage in Freida brown bath...', location: '2nd Floor, Bathroom 4', priority: 'Urgent Priority', status: 'In Progress', date: '2023-10-24' },
-        { id: 1025, title: 'Broken AC Unit in Lab 4', location: 'lilian beam k Ground Floor', priority: 'High Priority', status: 'Open', date: '2023-10-25' },
-        { id: 1018, title: 'Projector Bulb Replacement Needed', location: 'School of business, LT2', priority: 'Medium Priority', status: 'Resolved', date: '2023-10-18' },
-        { id: 1026, title: 'Broken glass door', location: 'Humanities Wing, Entrance', priority: 'Low Priority', status: 'Open', date: '2023-10-26' },
-      ]);
-    });
+    api.get('/tickets')
+      .then(res => setTickets(res.data))
+      .catch(err => console.error("Failed to fetch tickets:", err));
   }, [navigate]);
 
   // Cycle through status filters when clicking the Filter button
@@ -78,7 +75,7 @@ export default function Dashboard() {
 
   const completionRate = totalCount > 0 
     ? Math.round((resolvedCount / totalCount) * 100) 
-    : 100;
+    : 0;
 
   const getPercent = (count) => totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
 
@@ -171,8 +168,8 @@ export default function Dashboard() {
             <div className="bg-white p-6 rounded-xl border border-slate-200 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
               <div className="w-10 h-10 bg-orange-50 text-orange-600 rounded-lg flex items-center justify-center mb-4"><Clock size={20} /></div>
               <p className="text-xs font-semibold text-slate-500 uppercase">Avg. Response</p>
-              <h3 className="text-3xl font-bold text-slate-900 mt-1 mb-2">{stats.avg_response || '2.4h'}</h3>
-              <p className="text-sm text-slate-500">Time to initial assessment</p>
+              <h3 className="text-3xl font-bold text-slate-900 mt-1 mb-2">{stats.avg_response || 'N/A'}</h3>
+              <p className="text-sm text-slate-500">Average time to resolution</p>
             </div>
 
             <div className="bg-[#3B5998] p-6 rounded-xl text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
@@ -224,118 +221,126 @@ export default function Dashboard() {
               </div>
               
               <div className="space-y-4">
-                {displayedTickets.map((t) => (
-                  <div 
-                    key={t.id} 
-                    className="bg-white p-5 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-sm transition-all duration-200 flex items-center justify-between"
-                  >
-                    <div className="flex items-start gap-4">
-                      {t.image_url ? (
-                        <img 
-                          src={t.image_url} 
-                          alt={t.title} 
-                          onClick={() => navigate(`/ticket/${t.id}`)}
-                          className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 mt-0.5 cursor-pointer hover:opacity-90"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
-                          <FileText size={20} />
-                        </div>
-                      )}
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 
+                {displayedTickets.length === 0 ? (
+                  <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-slate-500 text-sm">
+                    No maintenance tickets match your current filter.
+                  </div>
+                ) : (
+                  displayedTickets.map((t) => (
+                    <div 
+                      key={t.id} 
+                      className="bg-white p-5 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-sm transition-all duration-200 flex items-center justify-between"
+                    >
+                      <div className="flex items-start gap-4">
+                        {t.image_url ? (
+                          <img 
+                            src={t.image_url} 
+                            alt={t.title} 
                             onClick={() => navigate(`/ticket/${t.id}`)}
-                            className="font-semibold text-slate-900 hover:text-blue-600 cursor-pointer transition-colors"
-                          >
-                            {t.title}
-                          </h4>
-                          <span className="text-xs text-slate-400">#{t.id}</span>
-                          {t.image_url && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                              <ImageIcon size={11} /> Photo
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-sm text-slate-500 mb-3">{t.location}</p>
-                        <div className="flex items-center gap-4 text-xs font-medium">
-                          <span className="text-slate-400 flex items-center gap-1">
-                            <Clock size={14} /> Reported: {t.reported_date ? new Date(t.reported_date).toLocaleDateString() : t.date}
-                          </span>
-                          <span className={`flex items-center gap-1 ${
-                            t.priority?.includes('Urgent') ? 'text-red-600' : 
-                            t.priority?.includes('High') ? 'text-orange-500' : 
-                            t.priority?.includes('Medium') ? 'text-blue-600' : 'text-slate-500'
-                          }`}>
-                            <AlertTriangle size={14} /> {t.priority}
-                          </span>
-                          {t.assigned_to && (
-                            <span className="text-emerald-600 flex items-center gap-1">
-                              <UserCheck size={14} /> {t.assigned_to}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-6">
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                        t.status === 'In Progress' ? 'bg-orange-100 text-orange-700' : 
-                        t.status === 'Resolved' ? 'bg-green-100 text-green-700' : 
-                        t.status === 'Assigned' ? 'bg-purple-100 text-purple-700' :
-                        'bg-blue-100 text-blue-700'
-                      }`}>
-                        {t.status}
-                      </span>
-                      <button 
-                        onClick={() => navigate(`/ticket/${t.id}`)} 
-                        className="text-sm font-medium text-slate-700 hover:text-blue-600 transition-colors flex items-center gap-1"
-                      >
-                        Details &gt;
-                      </button>
-                      
-                      {/* Action Menu (3 Dots) */}
-                      <div className="relative">
-                        <button 
-                          onClick={() => setActiveDropdown(activeDropdown === t.id ? null : t.id)}
-                          className="p-1 text-slate-400 hover:bg-slate-100 rounded transition-colors"
-                        >
-                          <MoreHorizontal size={20} />
-                        </button>
-                        
-                        {activeDropdown === t.id && (
-                          <div className="absolute right-0 mt-2 w-36 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-10">
-                            <button 
-                              onClick={() => {
-                                setActiveDropdown(null);
-                                navigate(`/ticket/${t.id}`);
-                              }}
-                              className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                            >
-                              View Ticket
-                            </button>
-                            <button 
-                              onClick={async () => {
-                                if(window.confirm('Are you sure you want to delete this ticket?')) {
-                                  try {
-                                    await api.delete(`/tickets/${t.id}`);
-                                    setTickets(tickets.filter(ticket => ticket.id !== t.id));
-                                  } catch (err) {
-                                    console.error("Failed to delete ticket", err);
-                                  }
-                                }
-                                setActiveDropdown(null);
-                              }}
-                              className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                            >
-                              Delete Ticket
-                            </button>
+                            className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 mt-0.5 cursor-pointer hover:opacity-90"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
+                            <FileText size={20} />
                           </div>
                         )}
+                        <div>
+                          <div className="flex items-center gap-2 mb-1">
+                            <h4 
+                              onClick={() => navigate(`/ticket/${t.id}`)}
+                              className="font-semibold text-slate-900 hover:text-blue-600 cursor-pointer transition-colors"
+                            >
+                              {t.title}
+                            </h4>
+                            <span className="text-xs text-slate-400">#{t.id}</span>
+                            {t.image_url && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                                <ImageIcon size={11} /> Photo
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-500 mb-3">{t.location}</p>
+                          <div className="flex items-center gap-4 text-xs font-medium">
+                            <span className="text-slate-400 flex items-center gap-1">
+                              <Clock size={14} /> Reported: {t.reported_date ? new Date(t.reported_date).toLocaleDateString() : 'Today'}
+                            </span>
+                            <span className={`flex items-center gap-1 ${
+                              t.priority?.includes('Urgent') ? 'text-red-600' : 
+                              t.priority?.includes('High') ? 'text-orange-500' : 
+                              t.priority?.includes('Medium') ? 'text-blue-600' : 'text-slate-500'
+                            }`}>
+                              <AlertTriangle size={14} /> {t.priority}
+                            </span>
+                            {t.assigned_to && (
+                              <span className="text-emerald-600 flex items-center gap-1">
+                                <UserCheck size={14} /> {t.assigned_to}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-6">
+                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                          t.status === 'In Progress' ? 'bg-orange-100 text-orange-700' : 
+                          t.status === 'Resolved' ? 'bg-green-100 text-green-700' : 
+                          t.status === 'Assigned' ? 'bg-purple-100 text-purple-700' :
+                          'bg-blue-100 text-blue-700'
+                        }`}>
+                          {t.status}
+                        </span>
+                        <button 
+                          onClick={() => navigate(`/ticket/${t.id}`)} 
+                          className="text-sm font-medium text-slate-700 hover:text-blue-600 transition-colors flex items-center gap-1"
+                        >
+                          Details &gt;
+                        </button>
+                        
+                        {/* Action Menu (3 Dots) */}
+                        <div className="relative">
+                          <button 
+                            onClick={() => setActiveDropdown(activeDropdown === t.id ? null : t.id)}
+                            className="p-1 text-slate-400 hover:bg-slate-100 rounded transition-colors"
+                          >
+                            <MoreHorizontal size={20} />
+                          </button>
+                          
+                          {activeDropdown === t.id && (
+                            <div className="absolute right-0 mt-2 w-36 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-10">
+                              <button 
+                                onClick={() => {
+                                  setActiveDropdown(null);
+                                  navigate(`/ticket/${t.id}`);
+                                }}
+                                className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                              >
+                                View Ticket
+                              </button>
+                              {user.role === 'Admin' && (
+                                <button 
+                                  onClick={async () => {
+                                    if (window.confirm('Are you sure you want to delete this ticket?')) {
+                                      try {
+                                        await api.delete(`/tickets/${t.id}`);
+                                        setTickets(tickets.filter(ticket => ticket.id !== t.id));
+                                      } catch (err) {
+                                        console.error("Failed to delete ticket", err);
+                                      }
+                                    }
+                                    setActiveDropdown(null);
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                                >
+                                  Delete Ticket
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
               
               {filteredTickets.length > visibleCount && (

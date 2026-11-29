@@ -26,7 +26,9 @@ export default function Assets() {
   useEffect(() => {
     const storedUser = sessionStorage.getItem('user');
     if (!storedUser) return navigate('/login');
-    setUser(JSON.parse(storedUser));
+    const parsed = JSON.parse(storedUser);
+    if (parsed.role !== 'Admin') return navigate('/dashboard');
+    setUser(parsed);
   }, [navigate]);
 
   const conditions = ['All', 'Good', 'Needs Service', 'Critical'];
@@ -34,6 +36,8 @@ export default function Assets() {
     const nextIdx = (conditions.indexOf(conditionFilter) + 1) % conditions.length;
     setConditionFilter(conditions[nextIdx]);
   };
+
+  
 
   const handleMarkServiced = (id) => {
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });

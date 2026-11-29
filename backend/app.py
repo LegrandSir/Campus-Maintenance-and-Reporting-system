@@ -6,6 +6,7 @@ from flask_migrate import Migrate
 from config import Config
 from routes.ticket_routes import ticket_bp
 from models import db
+from datetime import timedelta
 
 # Explicitly import models so SQLAlchemy registers them
 from models.user import User
@@ -17,6 +18,7 @@ from routes.notice_routes import notice_bp
 
 
 app = Flask(__name__)
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=2)
 app.config.from_object(Config)
 
 
